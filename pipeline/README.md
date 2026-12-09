@@ -140,6 +140,28 @@ pipeline/pipeline.sh my_run.sh all                 # everything, on this machine
   non-zero.
 - **status**: chunks done / running / pending per population, CPU used, sizes.
 
+## Black-hole detection efficiency
+
+After merging a log-flat, every-star black-hole run, use its full event table to measure
+detection efficiency and expected yield. Run from a checkout with the same Galactic model
+parameters and Roman detector layout as the simulation.
+
+```bash
+.roman/bin/python analysis/bh_detection.py --run RUN_ROOT/bh --output OUTPUT_DIR
+.roman/bin/python analysis/bh_detection_figures.py OUTPUT_DIR
+```
+
+The analysis streams plain, gzip or column-compressed tables. It includes undetected draws
+and uses the per-sightline area and event-rate weights. `detection.csv` records efficiencies,
+sampling errors, effective sample sizes and expected detections by parameter bin. Roman and
+Rubin use the same geometric footprint for their direct comparison. The table also includes
+the whole scan, the union of the two single-survey triggers, and the merged-light-curve trigger.
+The default abundance is 1% of Galactic stellar mass. Both the simulated mass law and its
+3–50 solar-mass restriction are included at that abundance. The four figures use the geometric
+detector footprint and omit sparse or open-ended bins where a numeric plotting coordinate
+would be misleading. The separate `mass_matched.csv` uses common distributions of crossing
+time and source F146 magnitude to compare two mass ranges where both have good support.
+
 ## Laptop example
 
 ```bash

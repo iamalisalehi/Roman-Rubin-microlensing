@@ -222,7 +222,8 @@ def lens_distance_norm(prof, Ds):
     `rho(Dl) * sqrt((Ds - Dl) Dl / Ds)` over the grid points k = 1 .. nums-2. Z is the sum of
     that, so dividing the physical rate by the sampling density leaves Z as a factor. Units are Msun/pc^3 * kpc^(3/2), which cancels in any weighted fraction.
     """
-    Ds = np.atleast_1d(np.asarray(Ds, dtype=float))
+    # Source distances repeat on the simulator grid. Sum once per tabulated value.
+    Ds, inverse = np.unique(np.atleast_1d(np.asarray(Ds, dtype=float)), return_inverse=True)
     k = np.arange(1, NUM)[None, :]
     Dl = k * STEP
     out = np.empty(len(Ds))
@@ -234,7 +235,7 @@ def lens_distance_norm(prof, Ds):
         inside = k <= nums - 2
         tt = np.sqrt(np.clip((d - Dl) * Dl / d, 0.0, None)) * prof.rho_tot[None, :] * inside
         out[i:i + BLOCK] = tt.sum(axis=1) * STEP
-    return out
+    return out[inverse]
 
 
 BLOCK = 512

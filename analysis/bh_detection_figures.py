@@ -10,6 +10,7 @@ import pandas as pd
 
 import plotstyle as style
 from matplotlib import colors, pyplot as plt
+from matplotlib.patches import Rectangle
 from matplotlib.ticker import NullFormatter, PercentFormatter, ScalarFormatter
 
 
@@ -89,11 +90,19 @@ def finite_interval(edges, logarithmic):
 
 
 def paired_figure(table, edges, metadata, output):
-    fig, axes = style.figure(width="double", height=5.0, nrows=2, ncols=2, layout="constrained")
+    fig = plt.figure(figsize=(style.WIDTH["double"], 6.0), layout="constrained")
+    grid = fig.add_gridspec(3, 2, height_ratios=(1, 1, .055))
     norm = colors.PowerNorm(gamma=.68, vmin=0, vmax=1)
-    cmap = plt.get_cmap("viridis").with_extremes(bad="#edece9")
-    for row_axes, survey, brightness in zip(axes, SURVEYS, ("source_f146", "source_r"), strict=True):
-        for axis, (x_name, y_name) in zip(row_axes, (("mass", "distance"), ("duration", brightness)), strict=True):
+    cmap = colors.LinearSegmentedColormap.from_list(
+        "efficiency", ["#ffffff", "#edf3f7", "#d0e3eb", "#a9cad9", "#80acbf"]
+    ).with_extremes(bad="#f3f2ef")
+    for row, (survey, brightness) in enumerate(zip(SURVEYS, ("source_f146", "source_r"), strict=True)):
+        colour = style.SURVEY[survey]
+        for column, (x_name, y_name) in enumerate((("mass", "distance"), ("duration", brightness))):
+            panel = grid[row, column].subgridspec(2, 2, width_ratios=(5, 1), height_ratios=(1, 4))
+            axis = fig.add_subplot(panel[1, 0])
+            top = fig.add_subplot(panel[0, 0], sharex=axis)
+            side = fig.add_subplot(panel[1, 1], sharey=axis)
             selection = subset(table, f"{x_name}:{y_name}", survey).sort_values(["bin", "bin_y"])
             x_edges, x_span = finite_interval(edges[x_name], x_name in LOG_AXES)
             y_edges, y_span = finite_interval(edges[y_name], y_name in LOG_AXES)
@@ -101,19 +110,42 @@ def paired_figure(table, edges, metadata, output):
             valid = selection.draws_neff >= MIN_NEFF
             z = selection.efficiency.where(valid).to_numpy().reshape(shape)[x_span, y_span].T
             plot = axis.pcolormesh(x_edges, y_edges, z, cmap=cmap, norm=norm, shading="flat",
-                                   linewidth=.26, edgecolors="#ffffff")
+                                   linewidth=.28, edgecolors="#d8e0e4")
+            for iy, ix in zip(*np.where(~np.isfinite(z))):
+                axis.add_patch(Rectangle((x_edges[ix], y_edges[iy]),
+                                         x_edges[ix + 1] - x_edges[ix], y_edges[iy + 1] - y_edges[iy],
+                                         facecolor="none", edgecolor="#d0d1cf", linewidth=0, hatch="//"))
             finite = z[np.isfinite(z)]
-            levels = [v for v in (.1, .3, .6) if finite.size and finite.min() < v < finite.max()]
+            line_styles = {.1: ":", .3: "--", .6: "-"}
+            levels = [v for v in line_styles if finite.size and finite.min() < v < finite.max()]
             if levels:
                 contours = axis.contour(centres(x_edges, x_name in LOG_AXES), centres(y_edges, y_name in LOG_AXES),
-                                        np.ma.masked_invalid(z), levels=levels, colors="white", linewidths=.65)
-                axis.clabel(contours, fmt=lambda value: f"{100 * value:.0f}%", fontsize=6)
+                                        np.ma.masked_invalid(z), levels=levels, colors=colour, linewidths=1.2,
+                                        linestyles=[line_styles[v] for v in levels])
+                axis.clabel(contours, fmt=lambda value: f"{100 * value:.0f}%", fontsize=6.5,
+                            inline_spacing=3)
             x_axis(axis, x_name)
+            axis.set_xticks([3, 10, 100, 1000] if x_name == "mass" else [20, 100, 1000])
+            axis.set(xlim=(x_edges[0], x_edges[-1]), ylim=(y_edges[0], y_edges[-1]))
             axis.set_ylabel(LABELS[y_name])
-            axis.set_title(NAMES[survey])
             axis.grid(False)
-    fig.colorbar(plot, ax=axes, fraction=.045, pad=.025, label="Detected fraction",
-                 format=PercentFormatter(1, decimals=0), ticks=[0, .1, .25, .5, .75, 1])
+
+            for marginal, name, axis_edges, span, orientation in (
+                (top, x_name, x_edges, x_span, "vertical"),
+                (side, y_name, y_edges, y_span, "horizontal"),
+            ):
+                bins = subset(table, name, survey).sort_values("bin").iloc[span]
+                rate = bins.efficiency.where(bins.draws_neff >= MIN_NEFF)
+                marginal.stairs(rate, axis_edges, orientation=orientation, baseline=None, color=colour)
+            top.set(title=NAMES[survey], ylim=(-.03, 1.03), yticks=[0, .5, 1])
+            top.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+            top.tick_params(axis="x", labelbottom=False)
+            side.set(xlim=(-.03, 1.03), xticks=[0, 1])
+            side.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+            side.tick_params(axis="y", labelleft=False)
+    bar = fig.add_subplot(grid[2, :])
+    fig.colorbar(plot, cax=bar, orientation="horizontal", label="Detected fraction",
+                 format=PercentFormatter(1, decimals=0), ticks=[0, .1, .3, .6, 1])
     caption_stamp(fig, metadata)
     style.save_figure(fig, str(output / "paired_efficiency"))
 

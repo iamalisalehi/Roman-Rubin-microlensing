@@ -10,7 +10,7 @@ import pandas as pd
 
 import plotstyle as style
 from matplotlib import colors, pyplot as plt
-from matplotlib.ticker import PercentFormatter, ScalarFormatter
+from matplotlib.ticker import NullFormatter, PercentFormatter, ScalarFormatter
 
 
 LABELS = {
@@ -49,6 +49,7 @@ def x_axis(axis, name):
     if name in LOG_AXES:
         axis.set_xscale("log")
         axis.xaxis.set_major_formatter(ScalarFormatter())
+        axis.xaxis.set_minor_formatter(NullFormatter())
 
 
 def caption_stamp(fig, metadata):
@@ -135,12 +136,15 @@ def yield_figure(table, edges, metadata, output):
                         baseline=None, label=label)
         x_axis(axis, "mass")
         axis.set_xlim(limits[0], limits[-1])
+        ticks = [3, 10, 30, 100, 300, 1000] if model == "full" else [3, 6, 10, 20, 30, 50]
+        ticks = [tick for tick in ticks if limits[0] <= tick <= limits[-1]]
+        axis.set_xticks(ticks, labels=[str(tick) for tick in ticks])
         axis.set_ylim(bottom=0)
         lo, hi = metadata["mass_range"] if model == "full" else (3, 50)
         axis.set_title(rf"{lo:g}–{hi:g} $M_\odot$")
     axes[0].set_ylabel("Expected detections per mass bin")
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside lower center", ncols=3)
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(.5, 1.005), ncols=3)
     caption_stamp(fig, metadata)
     style.save_figure(fig, str(output / "mass_yield"))
 
@@ -164,7 +168,7 @@ def timing_figure(table, edges, metadata, output):
         axis.set_title(NAMES[survey])
     axes[0].set_ylabel("Detected fraction")
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside lower center", ncols=3)
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(.5, 1.005), ncols=3)
     caption_stamp(fig, metadata)
     style.save_figure(fig, str(output / "season_timing"))
 

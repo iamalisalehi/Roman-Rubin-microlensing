@@ -126,8 +126,12 @@ def yield_figure(table, edges, metadata, output):
             ("rubin", "footprint", "-", "Rubin (footprint)"),
             ("rubin", "whole_scan", "--", "Rubin (whole scan)"),
         ):
-            selection = subset(table, "mass", survey, scope, model).sort_values("bin").iloc[:len(limits) - 1]
-            axis.stairs(selection["yield"], limits, color=style.SURVEY[survey], linestyle=line,
+            selection = subset(table, "mass", survey, scope, model).sort_values("bin")
+            yields = selection["yield"].to_numpy(copy=True)
+            # The restricted distribution includes the exact right endpoint, which the
+            # common mass histogram assigns to the next bin.
+            yields[len(limits) - 2] += yields[len(limits) - 1:].sum()
+            axis.stairs(yields[:len(limits) - 1], limits, color=style.SURVEY[survey], linestyle=line,
                         baseline=None, label=label)
         x_axis(axis, "mass")
         axis.set_xlim(limits[0], limits[-1])

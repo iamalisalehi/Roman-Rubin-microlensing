@@ -55,15 +55,18 @@ def coefficients(df):
     d = df.assign(k_obj=df.N_per_object / df.F, e_obj=df.err_per_object / df.F,
                   k_all=df.N_all_stars / df.F, e_all=df.err_all_stars / df.F)
     g = d.groupby(["run", "scope", "selection"], sort=False)
-    spread = g.k_all.agg(lambda s: s.max() / s.min() - 1.0)
+    span = g.k_all.agg(["min", "max"])
+    spread = (span["max"] - span["min"]) / span["max"].replace(0, 1)
     if (spread > 1e-9).any():
         raise SystemExit(f"N/F is not constant in F -- the CSV is not linear:\n{spread[spread > 1e-9]}")
     return g.first()[["n_mc", "k_obj", "e_obj", "k_all", "e_all"]].reset_index()
 
 
 def figure(k, out, src):
-    ps.use_paper_style()
     pops = [p for p in ("bh", "ns") if p in set(k.run)]
+    if not pops:
+        return []
+    ps.use_paper_style()
     fig, axes = ps.figure(width="double", height=3.0, ncols=len(pops), sharey=True)
     axes = np.atleast_1d(axes)
     F = np.geomspace(1e-3, 0.1, 50)
@@ -123,7 +126,11 @@ def main():
         fh.write("\n".join(lines) + "\n")
     k.to_csv(os.path.join(a.out, "y3_coefficients.csv"), index=False)
     print("\n".join(lines))
-    print("wrote", figure(k, a.out, a.csv))
+    plots = figure(k, a.out, a.csv)
+    if plots:
+        print("wrote", plots)
+    else:
+        print("wrote coefficient tables. The compact-object abundance figure requires a bh or ns run.")
 
 
 if __name__ == "__main__":

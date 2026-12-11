@@ -526,7 +526,7 @@ def draw_event(stem, out_dir, prov, noplx="geocentric", layout="5x2"):
 
     # ---- two keys: photometry, then the sky trajectories -------------------------------
     nolab = "without parallax" + (" (geocentric)" if noplx == "geocentric"
-                                  else " (simulation t = 0 gauge)")
+                                  else " (simulation reference)")
     for key in (key1, key2):
         key.axis("off")
     h1 = [Line2D([], [], color=cols[f], marker=MARKERS[f], ls="", ms=3.5, label=f)
@@ -738,9 +738,7 @@ def draw_event(stem, out_dir, prov, noplx="geocentric", layout="5x2"):
                           label=f"{name}, {width:.3g}-d bins", zorder=4)
     top = max(1.7 * peak, 0.05)
     if 1.1 < top:
-        ax_g.axhline(1.1, color=ps.MUTED, lw=0.7, ls=":", zorder=1)
-        ax_g.text(0.02, 1.1, " 1.1 mas: Roman per-exposure floor", ha="left", va="bottom",
-                  fontsize=6, color=ps.MUTED, transform=ax_g.get_yaxis_transform())
+        ax_g.axhline(1.1, color=ps.MUTED, lw=0.7, ls=":", zorder=1, label="Roman floor (1.1 mas)")
     ax_g.set_ylim(0.0, top)
     shade(ax_g, lambda t: t - tpk)
     ax_g.set_xlim(win[0] - tpk, win[1] - tpk)
@@ -829,13 +827,12 @@ def draw_event(stem, out_dir, prov, noplx="geocentric", layout="5x2"):
     ps.panel_label(ax_b, L["b"], loc="upper left")
 
     # panel (d): closest approach, the deflection loop and Roman's binned positions. The zoom is
-    # set by the angular scale of the lensing, not a time window: half-width
-    # max(1.5 thetaE, 3 x the peak shift), centred between the deflected source, the lens and
-    # the origin at the observed peak.
+    # Show the tracks at the observed peak even when proper motion has carried
+    # the source and lens far from the origin of the relative tracks.
     ipk = int(np.argmin(np.abs(t - tpk)))
-    ih = max(1.5 * tetE, 3.0 * float(np.max(np.hypot(*dfl))), 1e-3)
-    ixc = (sd[0][ipk] + ln[0][ipk] + 0.0) / 3.0
-    iyc = (sd[1][ipk] + ln[1][ipk] + 0.0) / 3.0
+    peak_tracks = np.array([(x[ipk], y[ipk]) for x, y in (su, sd, ln, ln0, rel, dfl, dfl0)])
+    ixc, iyc = (peak_tracks.min(axis=0) + peak_tracks.max(axis=0)) / 2
+    ih = max(1.5 * tetE, 0.6 * float(np.ptp(peak_tracks, axis=0).max()), 1e-3)
     ins = ax_d
     all_tracks(ins, inset=True)
     n_out = 0

@@ -216,6 +216,40 @@ def _colxz_chunks(path, cols, usecols):
                               names=cols, usecols=want)
 
 
+def _event_table_layout(path, usecols):
+    path = resolve_table(path)
+    colxz = path.endswith(".colxz")
+    if colxz:
+        header = _colxz_header(path)
+    else:
+        with open_text(path) as fh:
+            header = fh.readline()
+    if not header.startswith("#"):
+        raise ValueError(
+            f"{path}: no '#' header line. Files from older versions of the simulator have no header and a "
+            f"different column set; they cannot be read with this loader."
+        )
+    cols = header.lstrip("#").split()
+
+    reader_kw = dict(sep=r"\s+", comment="#", header=None, names=cols, compression="infer")
+    if usecols is not None:
+        missing = [c for c in usecols if c not in cols]
+        if missing:
+            raise ValueError(f"{path}: no such column(s) {missing}")
+        reader_kw["usecols"] = list(usecols)
+    return path, colxz, cols, reader_kw
+
+
+def iter_events(path, usecols=None, chunksize=500_000):
+    """Stream event frames in table order, with only the requested numeric columns."""
+    path, colxz, cols, kwargs = _event_table_layout(path, usecols)
+    if colxz:
+        yield from _colxz_chunks(path, cols, kwargs.get("usecols"))
+    else:
+        with pd.read_csv(path, chunksize=chunksize, **kwargs) as frames:
+            yield from frames
+
+
 def load_events(path, keep=None, chunksize=None, usecols=None, narrow=False,
                 keep64=("lon", "lat")):
     """Read the per-event table (test5.dat) written by the `filg_in <<` block.
@@ -242,26 +276,7 @@ def load_events(path, keep=None, chunksize=None, usecols=None, narrow=False,
         Columns in `keep64` stay float64 because they are matched, not computed with: lon/lat key
         the sightline lookup, and float64(float32(-0.319)) differs from the map file's -0.319.
     """
-    path = resolve_table(path)
-    colxz = path.endswith(".colxz")
-    if colxz:
-        header = _colxz_header(path)
-    else:
-        with open_text(path) as fh:
-            header = fh.readline()
-    if not header.startswith("#"):
-        raise ValueError(
-            f"{path}: no '#' header line. Files from older versions of the simulator have no header and a "
-            f"different column set; they cannot be read with this loader."
-        )
-    cols = header.lstrip("#").split()
-
-    reader_kw = dict(sep=r"\s+", comment="#", header=None, names=cols, compression="infer")
-    if usecols is not None:
-        missing = [c for c in usecols if c not in cols]
-        if missing:
-            raise ValueError(f"{path}: no such column(s) {missing}")
-        reader_kw["usecols"] = list(usecols)
+    path, colxz, cols, reader_kw = _event_table_layout(path, usecols)
     if colxz:
         # block by block (a block is <= 25,000 rows): keep/narrow act per block, which is what the chunked
         # plain read does too; chunksize is irrelevant, the blocks are the chunks.
